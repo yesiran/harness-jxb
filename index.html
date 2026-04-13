@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harness 架构 — 京小贝</title>
+<style>
+/* ═══════ Reset & Base ═══════ */
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  background:#fff;color:#1a1a2e;overflow:hidden;height:100vh;width:100vw;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ═══════ Presentation ═══════ */
+.presentation{position:relative;width:100%;height:100%}
+
+.slide{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:60px 100px;
+  opacity:0;transform:translateX(80px);
+  transition:opacity .55s cubic-bezier(.4,0,.2,1),transform .55s cubic-bezier(.4,0,.2,1);
+  pointer-events:none;visibility:hidden;
+}
+.slide.active{opacity:1;transform:translateX(0);pointer-events:auto;visibility:visible}
+.slide.exit-left{opacity:0;transform:translateX(-80px)}
+
+/* Step reveal */
+.step{
+  opacity:0;transform:translateY(24px);
+  transition:opacity .5s ease,transform .5s ease;
+}
+.step.visible{opacity:1;transform:translateY(0)}
+
+/* ═══════ Navigation ═══════ */
+.nav-arrow{
+  position:fixed;top:50%;z-index:100;
+  width:48px;height:48px;border-radius:50%;
+  background:#f3f4f6;border:1px solid #e5e7eb;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all .2s;
+  font-size:18px;color:#6b7280;
+  user-select:none;-webkit-user-select:none;
+}
+.nav-arrow:hover{background:#e5e7eb;color:#1a1a2e}
+.nav-arrow.left{left:24px;transform:translateY(-50%)}
+.nav-arrow.right{right:24px;transform:translateY(-50%)}
+.nav-arrow.disabled{opacity:.2;pointer-events:none}
+
+.progress{
+  position:fixed;bottom:0;left:0;right:0;height:3px;background:#f3f4f6;z-index:100;
+}
+.progress-bar{
+  height:100%;background:#3b82f6;transition:width .4s ease;
+}
+.slide-counter{
+  position:fixed;bottom:16px;right:32px;
+  font-size:13px;color:#9ca3af;z-index:100;
+  font-variant-numeric:tabular-nums;
+}
+.hint{
+  position:fixed;bottom:16px;left:32px;
+  font-size:12px;color:#c5c5c5;z-index:100;
+}
+
+/* ═══════ Typography ═══════ */
+.slide-title{
+  font-size:2.6rem;font-weight:700;line-height:1.3;
+  letter-spacing:-.02em;margin-bottom:12px;text-align:center;
+}
+.slide-subtitle{
+  font-size:1.15rem;color:#6b7280;line-height:1.7;text-align:center;max-width:640px;
+}
+.slide-label{
+  font-size:.75rem;text-transform:uppercase;letter-spacing:.12em;
+  color:#9ca3af;margin-bottom:20px;font-weight:600;
+}
+.big-number{font-size:4rem;font-weight:800;line-height:1}
+.big-number span{font-size:1.2rem;font-weight:400;color:#6b7280}
+.accent{color:#3b82f6}
+.accent-green{color:#10b981}
+.accent-red{color:#ef4444}
+.quote{
+  font-size:1.6rem;font-weight:600;line-height:1.6;text-align:center;max-width:680px;
+  position:relative;
+}
+.quote::before{
+  content:'\201C';position:absolute;left:-40px;top:-20px;
+  font-size:5rem;color:#e5e7eb;font-family:Georgia,serif;line-height:1;
+}
+.source{font-size:.8rem;color:#9ca3af;margin-top:8px}
+
+/* ═══════ Layout Helpers ═══════ */
+.row{display:flex;gap:40px;align-items:flex-start;width:100%;max-width:1100px}
+.col{flex:1}
+.card{
+  background:#f8f9fa;border-radius:16px;padding:28px 32px;
+  border:1px solid #f0f0f0;
+}
+.card-sm{
+  background:#f8f9fa;border-radius:12px;padding:16px 20px;
+  border:1px solid #eee;margin-bottom:12px;
+}
+.center{text-align:center}
+.mt-sm{margin-top:12px}
+.mt-md{margin-top:24px}
+.mt-lg{margin-top:40px}
+.mb-md{margin-bottom:24px}
+.gap-sm{gap:16px}
+
+/* ═══════ Slide 1: Cover ═══════ */
+.cover-tag{
+  display:inline-block;padding:6px 18px;border-radius:100px;
+  background:#eff6ff;color:#3b82f6;font-size:.85rem;font-weight:500;
+  margin-bottom:28px;
+}
+.cover-meta{font-size:.85rem;color:#b0b0b0;margin-top:40px}
+
+/* ═══════ Slide 2: Pain Points ═══════ */
+.pain-card{
+  display:flex;align-items:flex-start;gap:20px;
+  background:#fff;border-radius:14px;padding:24px 28px;
+  border:1px solid #f0f0f0;margin-bottom:16px;
+  box-shadow:0 1px 3px rgba(0,0,0,.04);
+  max-width:720px;width:100%;
+}
+.pain-icon{
+  flex-shrink:0;width:44px;height:44px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.2rem;font-weight:700;
+}
+.pain-icon.red{background:#fef2f2;color:#ef4444}
+.pain-icon.orange{background:#fff7ed;color:#f59e0b}
+.pain-icon.gray{background:#f3f4f6;color:#6b7280}
+.pain-title{font-weight:600;font-size:1.05rem;margin-bottom:4px}
+.pain-desc{font-size:.9rem;color:#6b7280;line-height:1.5}
+.pain-bottom{
+  max-width:720px;width:100%;text-align:center;
+  padding:20px;border-radius:14px;
+  background:linear-gradient(135deg,#1a1a2e,#2d2d44);
+  color:#fff;font-size:1.05rem;font-weight:500;
+  margin-top:8px;
+}
+
+/* ═══════ Slide 3: What is Harness ═══════ */
+.analogy-box{
+  display:flex;align-items:center;gap:0;max-width:900px;width:100%;
+  position:relative;
+}
+.car-frame{
+  flex:1;border:2px solid #1a1a2e;border-radius:20px;padding:32px;
+  position:relative;min-height:280px;
+  display:flex;flex-direction:column;justify-content:space-between;
+}
+.car-label{
+  position:absolute;top:-14px;left:28px;background:#fff;padding:0 12px;
+  font-weight:700;font-size:1.1rem;
+}
+.car-parts{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px;
+}
+.car-part{
+  padding:14px 18px;background:#f8f9fa;border-radius:10px;
+  font-size:.9rem;color:#374151;text-align:center;font-weight:500;
+  border:1px solid #eee;
+}
+.engine-block{
+  border:2px dashed #3b82f6;border-radius:12px;padding:18px;
+  text-align:center;position:relative;
+  background:#eff6ff;
+  transition:all .6s ease;
+}
+.engine-block .engine-label{
+  font-weight:700;font-size:1.05rem;color:#3b82f6;
+}
+.engine-block .engine-tag{
+  position:absolute;right:-12px;top:-12px;
+  background:#3b82f6;color:#fff;border-radius:100px;
+  padding:3px 12px;font-size:.7rem;font-weight:600;
+}
+.analogy-desc{
+  max-width:900px;text-align:center;margin-top:32px;
+  font-size:1.05rem;color:#6b7280;line-height:1.7;
+}
+/* engine swap animation */
+.engine-block.swap-out{
+  transform:translateY(40px);opacity:0;
+}
+.engine-block.swap-in{
+  animation:engineIn .6s ease forwards;
+}
+@keyframes engineIn{
+  from{transform:translateY(-40px);opacity:0}
+  to{transform:translateY(0);opacity:1}
+}
+
+/* ═══════ Slide 4: Data ═══════ */
+.data-cards{
+  display:flex;gap:32px;max-width:900px;width:100%;
+}
+.data-card{
+  flex:1;background:#f8f9fa;border-radius:16px;padding:36px 32px;
+  text-align:center;border:1px solid #f0f0f0;
+}
+.data-card .data-from{
+  font-size:2.2rem;font-weight:300;color:#9ca3af;
+}
+.data-card .data-arrow{
+  font-size:1.5rem;color:#3b82f6;margin:8px 0;
+}
+.data-card .data-to{
+  font-size:2.8rem;font-weight:800;color:#1a1a2e;
+}
+.data-card .data-note{
+  font-size:.85rem;color:#6b7280;margin-top:12px;line-height:1.5;
+}
+.data-card .data-highlight{
+  display:inline-block;margin-top:8px;padding:4px 14px;border-radius:100px;
+  font-size:.8rem;font-weight:600;
+}
+.data-card .data-highlight.blue{background:#eff6ff;color:#3b82f6}
+.data-card .data-highlight.green{background:#ecfdf5;color:#10b981}
+.data-punchline{
+  max-width:900px;text-align:center;
+  font-size:1.3rem;font-weight:600;margin-top:12px;
+}
+
+/* ═══════ Slide 5: Architecture ═══════ */
+.arch-container{
+  max-width:900px;width:100%;position:relative;
+}
+.arch-frame{
+  border:2px solid #1a1a2e;border-radius:20px;padding:32px;
+  position:relative;
+}
+.arch-frame-label{
+  position:absolute;top:-14px;left:28px;background:#fff;padding:0 12px;
+  font-weight:700;font-size:1.1rem;
+}
+.arch-grid{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:20px;
+}
+.arch-item{
+  padding:20px;border-radius:12px;text-align:center;
+  border:1px solid #eee;background:#fff;
+  transition:all .3s ease;
+}
+.arch-item.highlight{
+  border-color:#3b82f6;background:#eff6ff;
+  box-shadow:0 0 0 3px rgba(59,130,246,.1);
+}
+.arch-item-icon{font-size:1.6rem;margin-bottom:8px;display:block}
+.arch-item-name{font-weight:600;font-size:.95rem}
+.arch-item-desc{font-size:.75rem;color:#6b7280;margin-top:4px}
+.arch-loop{
+  background:#f8f9fa;border-radius:12px;padding:16px;
+  text-align:center;font-weight:600;font-size:.95rem;
+  border:1px solid #eee;margin-bottom:16px;
+  color:#374151;
+}
+.arch-model{
+  border:2px dashed #3b82f6;border-radius:12px;padding:14px;
+  text-align:center;background:#eff6ff;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+}
+.arch-model-label{font-weight:700;color:#3b82f6;font-size:1rem}
+.arch-model-tag{
+  background:#3b82f6;color:#fff;border-radius:100px;
+  padding:3px 14px;font-size:.75rem;font-weight:600;
+}
+
+/* ═══════ Slide 6: Demo Turn 1 ═══════ */
+.demo-layout{
+  display:flex;gap:48px;max-width:1060px;width:100%;align-items:flex-start;
+}
+.demo-chat{flex:0 0 320px}
+.demo-behind{flex:1}
+.chat-bubble{
+  background:#f3f4f6;border-radius:18px 18px 18px 4px;
+  padding:16px 20px;font-size:.95rem;line-height:1.6;
+  margin-bottom:12px;max-width:280px;
+}
+.chat-bubble.user{
+  background:#3b82f6;color:#fff;
+  border-radius:18px 18px 4px 18px;
+  margin-left:auto;
+}
+.chat-bubble.bot{
+  background:#f3f4f6;color:#1a1a2e;
+}
+.chat-label{font-size:.75rem;color:#9ca3af;margin-bottom:6px}
+
+/* Prompt layers */
+.prompt-layers{display:flex;flex-direction:column;gap:0}
+.prompt-layer{
+  padding:14px 20px;font-size:.85rem;font-weight:500;
+  border-left:3px solid;position:relative;
+  margin-left:0;
+  transition:all .4s ease;
+}
+.prompt-layer:nth-child(1){border-color:#1a1a2e;background:#f8f9fa}
+.prompt-layer:nth-child(2){border-color:#3b82f6;background:#eff6ff}
+.prompt-layer:nth-child(3){border-color:#10b981;background:#ecfdf5}
+.prompt-layer:nth-child(4){border-color:#f59e0b;background:#fffbeb}
+.prompt-layer .layer-tag{
+  font-size:.7rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.08em;color:#6b7280;margin-bottom:4px;display:block;
+}
+
+/* Tool calls */
+.tool-row{display:flex;gap:12px;flex-wrap:wrap}
+.tool-chip{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 16px;border-radius:10px;
+  background:#ecfdf5;border:1px solid #d1fae5;
+  font-size:.85rem;font-weight:500;color:#065f46;
+  position:relative;overflow:hidden;
+}
+.tool-chip::after{
+  content:'';position:absolute;left:0;bottom:0;height:3px;
+  background:#10b981;width:0;transition:width 1s ease;
+}
+.tool-chip.running::after{width:100%}
+.tool-chip .check{
+  opacity:0;transition:opacity .3s;color:#10b981;font-weight:700;
+}
+.tool-chip.done .check{opacity:1}
+
+/* ═══════ Slide 7: Guardrails ═══════ */
+.guard-container{max-width:700px;width:100%}
+.guard-row{
+  display:flex;align-items:center;gap:16px;
+  margin-bottom:20px;
+}
+.guard-label{
+  flex:0 0 120px;font-size:.9rem;font-weight:600;text-align:right;
+}
+.guard-bar-track{
+  flex:1;height:8px;background:#f3f4f6;border-radius:100px;
+  overflow:hidden;position:relative;
+}
+.guard-bar-fill{
+  height:100%;border-radius:100px;width:0;
+  transition:width 1.2s cubic-bezier(.4,0,.2,1);
+}
+.guard-bar-fill.blue{background:#3b82f6}
+.guard-bar-fill.green{background:#10b981}
+.guard-bar-fill.orange{background:#f59e0b}
+.guard-status{
+  flex:0 0 32px;text-align:center;font-size:1.1rem;
+  opacity:0;transition:opacity .3s;
+}
+.guard-status.show{opacity:1}
+.guard-note{
+  text-align:center;margin-top:8px;padding:16px 24px;
+  background:#ecfdf5;border-radius:12px;font-size:.95rem;color:#065f46;
+  font-weight:500;
+}
+
+/* ═══════ Slide 8: Context Summarization ═══════ */
+.ctx-demo{max-width:800px;width:100%}
+.ctx-block{
+  border-radius:14px;padding:24px 28px;
+  border:1px solid #eee;position:relative;
+  overflow:hidden;transition:all .6s ease;
+}
+.ctx-block.raw{
+  background:#fef2f2;border-color:#fecaca;
+  min-height:180px;
+}
+.ctx-block.summary{
+  background:#ecfdf5;border-color:#d1fae5;
+}
+.ctx-tag{
+  display:inline-block;padding:3px 10px;border-radius:100px;
+  font-size:.7rem;font-weight:700;margin-bottom:10px;
+}
+.ctx-tag.red{background:#fee2e2;color:#991b1b}
+.ctx-tag.green{background:#d1fae5;color:#065f46}
+.ctx-lines{font-size:.82rem;line-height:1.8;color:#6b7280;font-family:monospace}
+.ctx-arrow-down{
+  text-align:center;font-size:2rem;color:#9ca3af;margin:16px 0;
+}
+
+/* ═══════ Slide 9: Model Swap ═══════ */
+.swap-container{max-width:700px;width:100%;position:relative}
+.swap-harness-frame{
+  border:2px solid #1a1a2e;border-radius:20px;padding:24px;
+  position:relative;min-height:200px;
+  display:flex;flex-direction:column;gap:12px;
+  transition:box-shadow .3s;
+}
+.swap-harness-frame.glow{
+  box-shadow:0 0 0 4px rgba(59,130,246,.15);
+}
+.swap-harness-label{
+  position:absolute;top:-14px;left:24px;background:#fff;padding:0 12px;
+  font-weight:700;font-size:1rem;
+}
+.swap-components{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;
+}
+.swap-comp{
+  padding:12px;border-radius:10px;background:#f8f9fa;
+  text-align:center;font-size:.8rem;font-weight:500;
+  border:1px solid #eee;
+}
+.swap-model-slot{
+  border:2px dashed #3b82f6;border-radius:12px;
+  padding:16px;text-align:center;
+  background:#eff6ff;min-height:56px;
+  position:relative;overflow:hidden;
+}
+.swap-model-name{
+  font-weight:700;font-size:1.1rem;color:#3b82f6;
+  transition:all .5s ease;
+}
+.swap-model-name.fade-out{opacity:0;transform:translateY(30px)}
+.swap-model-name.fade-in{animation:fadeInUp .5s ease forwards}
+@keyframes fadeInUp{
+  from{opacity:0;transform:translateY(-30px)}
+  to{opacity:1;transform:translateY(0)}
+}
+
+.benefit-cards{
+  display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  max-width:700px;width:100%;margin-top:8px;
+}
+.benefit-card{
+  padding:18px 22px;border-radius:12px;background:#f8f9fa;
+  border:1px solid #eee;
+}
+.benefit-card-title{font-weight:700;font-size:.95rem;margin-bottom:4px}
+.benefit-card-desc{font-size:.82rem;color:#6b7280;line-height:1.5}
+
+/* ═══════ Slide 10: Summary ═══════ */
+.summary-quote{
+  font-size:2rem;font-weight:700;line-height:1.5;
+  text-align:center;max-width:700px;
+  background:linear-gradient(135deg,#1a1a2e,#3b82f6);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.summary-list{
+  display:flex;gap:24px;max-width:900px;margin-top:48px;
+}
+.summary-item{
+  flex:1;text-align:center;padding:24px 20px;
+  border-radius:14px;background:#f8f9fa;border:1px solid #eee;
+}
+.summary-item-num{
+  font-size:2rem;font-weight:800;margin-bottom:8px;
+}
+.summary-item-label{font-size:.9rem;font-weight:600;margin-bottom:4px}
+.summary-item-desc{font-size:.78rem;color:#6b7280;line-height:1.4}
+
+/* ═══════ Responsive ═══════ */
+@media(max-width:900px){
+  .slide{padding:40px 32px}
+  .slide-title{font-size:1.8rem}
+  .demo-layout{flex-direction:column;gap:24px}
+  .demo-chat{flex:none;width:100%}
+  .row{flex-direction:column;gap:24px}
+  .data-cards{flex-direction:column}
+  .arch-grid{grid-template-columns:1fr 1fr}
+  .summary-list{flex-direction:column}
+  .benefit-cards{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="presentation">
+
+<!-- ════════ Slide 1: Cover ════════ -->
+<div class="slide" id="s1" data-steps="0">
+  <div class="cover-tag">京小贝团队内部分享</div>
+  <h1 class="slide-title">Harness 架构</h1>
+  <p class="slide-subtitle">
+    让京小贝的智能从「看模型运气」<br>变成「靠系统保证」
+  </p>
+  <p class="cover-meta">2026.04.13</p>
+</div>
+
+<!-- ════════ Slide 2: Pain Points ════════ -->
+<div class="slide" id="s2" data-steps="3">
+  <p class="slide-label">我们面临的问题</p>
+  <h2 class="slide-title mb-md" style="font-size:2rem">为什么京小贝的体验不稳定？</h2>
+
+  <div class="step" data-step="1">
+    <div class="pain-card">
+      <div class="pain-icon red">1</div>
+      <div>
+        <div class="pain-title">换模型，效果大幅波动</div>
+        <div class="pain-desc">所有逻辑都耦合在 prompt 里，换个模型就要重新调试</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2">
+    <div class="pain-card">
+      <div class="pain-icon orange">2</div>
+      <div>
+        <div class="pain-title">合规风险缺少系统性防控</div>
+        <div class="pain-desc">全靠 prompt 里写「请不要说保证收益」，没有工程化兜底</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="3">
+    <div class="pain-card">
+      <div class="pain-icon gray">3</div>
+      <div>
+        <div class="pain-title">聊到第 3 轮，回答质量下降</div>
+        <div class="pain-desc">前几轮查出来的金融数据堆满了上下文，模型注意力被淹没</div>
+      </div>
+    </div>
+    <div class="pain-bottom mt-sm">
+      核心问题：我们把所有赌注都押在了模型上
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 3: What is Harness ════════ -->
+<div class="slide" id="s3" data-steps="2">
+  <p class="slide-label">核心概念</p>
+  <h2 class="slide-title mb-md" style="font-size:2rem">Harness = 模型之外的一切</h2>
+
+  <div class="step" data-step="1">
+    <div class="analogy-box">
+      <div class="car-frame">
+        <div class="car-label">整辆车 = Harness</div>
+        <div class="car-parts">
+          <div class="car-part">Prompt 组装<br><span style="font-size:.75rem;color:#9ca3af">方向盘</span></div>
+          <div class="car-part">工具引擎<br><span style="font-size:.75rem;color:#9ca3af">变速箱</span></div>
+          <div class="car-part">安全护栏<br><span style="font-size:.75rem;color:#9ca3af">安全气囊</span></div>
+          <div class="car-part">上下文管理<br><span style="font-size:.75rem;color:#9ca3af">仪表盘</span></div>
+          <div class="car-part">会话记忆<br><span style="font-size:.75rem;color:#9ca3af">行车记录仪</span></div>
+          <div class="car-part">会话管理<br><span style="font-size:.75rem;color:#9ca3af">座椅导航</span></div>
+        </div>
+        <div class="engine-block" id="engine">
+          <div class="engine-tag">可更换</div>
+          <div class="engine-label" id="engine-name">GPT-4o</div>
+          <div style="font-size:.8rem;color:#6b7280;margin-top:4px">发动机 = 模型</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2">
+    <p class="analogy-desc">
+      发动机可以换 —— 从 GPT 换到 Claude，从 DeepSeek 换到文心<br>
+      但<strong>方向盘、刹车、安全气囊不需要重新设计</strong><br>
+      用户开的是车，不是发动机
+    </p>
+  </div>
+</div>
+
+<!-- ════════ Slide 4: Industry Data ════════ -->
+<div class="slide" id="s4" data-steps="2">
+  <p class="slide-label">行业验证</p>
+  <h2 class="slide-title mb-md" style="font-size:2rem">模型不变，只改 Harness</h2>
+
+  <div class="step" data-step="1">
+    <div class="data-cards">
+      <div class="data-card">
+        <div class="data-from">6.7%</div>
+        <div class="data-arrow">↓</div>
+        <div class="data-to" style="color:#3b82f6">68.3%</div>
+        <div class="data-note">Grok Code Fast<br>仅修改工具格式，零模型改动</div>
+        <div class="data-highlight blue">10 倍提升</div>
+      </div>
+      <div class="data-card">
+        <div class="data-from">Top 30</div>
+        <div class="data-arrow">↓</div>
+        <div class="data-to" style="color:#10b981">Top 5</div>
+        <div class="data-note">LangChain · Terminal Bench 2.0<br>改系统提示词 + 中间件 + 推理预算</div>
+        <div class="data-highlight green">模型完全不变</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2">
+    <div class="data-punchline mt-md">
+      <span class="accent">模型能力是地板</span>，Harness 决定天花板
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 5: Architecture Overview ════════ -->
+<div class="slide" id="s5" data-steps="3">
+  <p class="slide-label">京小贝 Harness</p>
+  <h2 class="slide-title mb-md" style="font-size:2rem">六大核心组件</h2>
+
+  <div class="arch-container">
+    <div class="arch-frame">
+      <div class="arch-frame-label">京小贝 Harness</div>
+
+      <div class="step" data-step="1">
+        <div class="arch-grid">
+          <div class="arch-item" id="arch-prompt">
+            <span class="arch-item-icon">P</span>
+            <div class="arch-item-name">Prompt 动态组装</div>
+            <div class="arch-item-desc">基础层 + 用户层 + 场景层 + 时效层</div>
+          </div>
+          <div class="arch-item" id="arch-tool">
+            <span class="arch-item-icon">T</span>
+            <div class="arch-item-name">Tool 工具引擎</div>
+            <div class="arch-item-desc">持仓查询 / 基金详情 / 行情数据</div>
+          </div>
+          <div class="arch-item" id="arch-guard">
+            <span class="arch-item-icon">G</span>
+            <div class="arch-item-name">Guardrails 护栏</div>
+            <div class="arch-item-desc">合规 / 意图安全 / 幻觉检测</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="step" data-step="2">
+        <div class="arch-grid">
+          <div class="arch-item" id="arch-ctx">
+            <span class="arch-item-icon">C</span>
+            <div class="arch-item-name">Context 管理</div>
+            <div class="arch-item-desc">工具结果摘要替换</div>
+          </div>
+          <div class="arch-item" id="arch-mem">
+            <span class="arch-item-icon">M</span>
+            <div class="arch-item-name">跨会话记忆</div>
+            <div class="arch-item-desc">用户画像 / 历史咨询</div>
+          </div>
+          <div class="arch-item" id="arch-loop">
+            <span class="arch-item-icon">L</span>
+            <div class="arch-item-name">Agent Loop</div>
+            <div class="arch-item-desc">意图识别 → 路由 → 工具 → 输出</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="step" data-step="3">
+        <div class="arch-model">
+          <div class="arch-model-label">Model — GPT / Claude / DeepSeek / 文心 ...</div>
+          <div class="arch-model-tag">可插拔</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 6: Demo Turn 1 ════════ -->
+<div class="slide" id="s6" data-steps="3">
+  <p class="slide-label">实战演示 · 第 1 轮</p>
+  <h2 class="slide-title mb-md" style="font-size:1.8rem">用户说「帮我看看持仓」—— 背后发生了什么？</h2>
+
+  <div class="demo-layout">
+    <div class="demo-chat">
+      <div class="chat-label">用户</div>
+      <div class="chat-bubble user">帮我看看我的持仓，最近表现怎么样？</div>
+
+      <div class="step" data-step="3">
+        <div class="chat-label" style="margin-top:16px">京小贝</div>
+        <div class="chat-bubble bot">
+          您的持仓整体偏债配置（7:3），近半年跑输基准 2.1%。主要拖累来自 XX 债基，建议关注到期时间...
+        </div>
+      </div>
+    </div>
+
+    <div class="demo-behind">
+      <div class="step" data-step="1">
+        <div style="font-weight:600;font-size:.9rem;margin-bottom:12px;color:#6b7280">Step 1 — Prompt 分层组装</div>
+        <div class="prompt-layers">
+          <div class="prompt-layer">
+            <span class="layer-tag">基础层</span>
+            你是京小贝，京东金融智能助手，需遵守合规要求...
+          </div>
+          <div class="prompt-layer">
+            <span class="layer-tag">用户层</span>
+            该用户风险偏好：稳健型 | 资产规模：50-100万 | 关注：债券基金
+          </div>
+          <div class="prompt-layer">
+            <span class="layer-tag">场景层</span>
+            [持仓诊断模式] 需要调用持仓查询工具，给出整体评估...
+          </div>
+          <div class="prompt-layer">
+            <span class="layer-tag">时效层</span>
+            今日十年期国债收益率 2.31%（↓3bp）| 债市小幅走强
+          </div>
+        </div>
+      </div>
+
+      <div class="step" data-step="2">
+        <div style="font-weight:600;font-size:.9rem;margin:20px 0 12px;color:#6b7280">Step 2 — 工具调用</div>
+        <div class="tool-row">
+          <div class="tool-chip" id="tool1">
+            持仓查询
+            <span class="check">done</span>
+          </div>
+          <div class="tool-chip" id="tool2">
+            基金详情
+            <span class="check">done</span>
+          </div>
+          <div class="tool-chip" id="tool3">
+            同类排名
+            <span class="check">done</span>
+          </div>
+        </div>
+        <div style="font-size:.8rem;color:#9ca3af;margin-top:8px">
+          模型不记数据 —— 按需调用工具，结果回填上下文
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 7: Guardrails ════════ -->
+<div class="slide" id="s7" data-steps="2">
+  <p class="slide-label">实战演示 · 并行护栏</p>
+  <h2 class="slide-title mb-md" style="font-size:1.8rem">在模型生成回答的同时，三道护栏并行运行</h2>
+
+  <div class="step" data-step="1">
+    <div class="guard-container">
+      <div class="guard-row">
+        <div class="guard-label">合规检测</div>
+        <div class="guard-bar-track">
+          <div class="guard-bar-fill blue" id="g1"></div>
+        </div>
+        <div class="guard-status" id="g1s">&#10003;</div>
+      </div>
+      <div class="guard-row">
+        <div class="guard-label">意图安全</div>
+        <div class="guard-bar-track">
+          <div class="guard-bar-fill green" id="g2"></div>
+        </div>
+        <div class="guard-status" id="g2s">&#10003;</div>
+      </div>
+      <div class="guard-row">
+        <div class="guard-label">幻觉检测</div>
+        <div class="guard-bar-track">
+          <div class="guard-bar-fill orange" id="g3"></div>
+        </div>
+        <div class="guard-status" id="g3s">&#10003;</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2">
+    <div class="guard-note mt-md">
+      不增加延迟（与模型推理并行），但兜住了合规底线<br>
+      <span style="font-size:.82rem;color:#6b7280">金融场景的生死线 —— 不能等上线后才发现违规</span>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 8: Context Summarization ════════ -->
+<div class="slide" id="s8" data-steps="3">
+  <p class="slide-label">实战演示 · 第 2 轮</p>
+  <h2 class="slide-title mb-md" style="font-size:1.8rem">用户追问「XX 基金要不要赎回？」</h2>
+
+  <div class="ctx-demo">
+    <div class="step" data-step="1">
+      <div style="font-weight:600;font-size:.9rem;margin-bottom:12px;color:#6b7280">第 1 轮留下的原始数据</div>
+      <div class="ctx-block raw">
+        <div class="ctx-tag red">~3000 tokens</div>
+        <div class="ctx-lines">
+          基金A: 净值1.0234 | 近7日-0.12% | 近1月+0.31% | 近半年-1.8% | 规模23.4亿...<br>
+          基金B: 净值0.9876 | 近7日+0.05% | 近1月-0.22% | 近半年-3.1% | 规模8.7亿...<br>
+          基金C: 净值1.1502 | 近7日+0.28% | 近1月+1.05% | 近半年+4.2% | 规模56.1亿...<br>
+          基金D: ... | 基金E: ... | 基金F: ... | 基金G: ... | ...<br>
+          ⋮ 还有详细的持仓明细、费率结构、基金经理信息...
+        </div>
+      </div>
+    </div>
+
+    <div class="step" data-step="2">
+      <div class="ctx-arrow-down">↓ Harness 自动摘要替换 ↓</div>
+      <div class="ctx-block summary">
+        <div class="ctx-tag green">~200 tokens</div>
+        <div style="font-size:.95rem;line-height:1.8">
+          <strong>持仓摘要：</strong>整体偏债配置 7:3，近半年跑输基准 2.1%。<br>
+          主要拖累：基金B（近半年 -3.1%，同类排名后 20%）。<br>
+          表现最好：基金C（近半年 +4.2%，同类前 15%）。
+        </div>
+      </div>
+    </div>
+
+    <div class="step" data-step="3">
+      <div style="text-align:center;margin-top:20px;font-size:1.05rem;font-weight:500;color:#374151">
+        模型的注意力 100% 集中在<span class="accent">「要不要赎回」</span>的深度分析上<br>
+        <span style="font-size:.85rem;color:#6b7280">而不是被 3000 tokens 的数据表格淹没</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 9: Model Swappable ════════ -->
+<div class="slide" id="s9" data-steps="3">
+  <p class="slide-label">核心价值</p>
+  <h2 class="slide-title mb-md" style="font-size:2rem">模型可插拔 —— 换发动机不换车</h2>
+
+  <div class="step" data-step="1">
+    <div class="swap-container">
+      <div class="swap-harness-frame" id="swap-frame">
+        <div class="swap-harness-label">京小贝 Harness（不变）</div>
+        <div class="swap-components">
+          <div class="swap-comp">Prompt 组装</div>
+          <div class="swap-comp">工具引擎</div>
+          <div class="swap-comp">安全护栏</div>
+          <div class="swap-comp">上下文管理</div>
+          <div class="swap-comp">会话记忆</div>
+          <div class="swap-comp">Agent Loop</div>
+        </div>
+        <div class="swap-model-slot">
+          <div class="swap-model-name" id="swap-model">GPT-4o</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2" id="swap-trigger">
+    <!-- This step triggers the swap animation -->
+    <div style="text-align:center;margin-top:16px;font-size:.95rem;color:#6b7280">
+      Harness 完全不动，只换底层模型 —— 一行配置
+    </div>
+  </div>
+
+  <div class="step" data-step="3">
+    <div class="benefit-cards">
+      <div class="benefit-card">
+        <div class="benefit-card-title">降本</div>
+        <div class="benefit-card-desc">简单场景（行情查询）路由到便宜模型，复杂场景（持仓诊断）用强模型</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-card-title">容灾</div>
+        <div class="benefit-card-desc">某个模型 API 挂了，自动切换备用模型，用户无感知</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-card-title">升级无痛</div>
+        <div class="benefit-card-desc">新模型发布，改一行配置，harness 里的合规、工具、记忆全部复用</div>
+      </div>
+      <div class="benefit-card">
+        <div class="benefit-card-title">A/B 测试</div>
+        <div class="benefit-card-desc">同一套 harness，不同模型，直接对比效果，用数据说话</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ Slide 10: Summary ════════ -->
+<div class="slide" id="s10" data-steps="1">
+  <div class="step" data-step="0">
+    <div class="summary-quote">
+      Harness 的本质：<br>把「对模型的祈祷」<br>变成「对系统的工程」
+    </div>
+  </div>
+
+  <div class="step" data-step="1">
+    <div class="summary-list">
+      <div class="summary-item">
+        <div class="summary-item-num accent">P0</div>
+        <div class="summary-item-label">并行合规护栏</div>
+        <div class="summary-item-desc">不增延迟<br>兜住底线</div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-item-num accent">P0</div>
+        <div class="summary-item-label">上下文精简</div>
+        <div class="summary-item-desc">工具结果摘要替换<br>保护注意力</div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-item-num" style="color:#6b7280">P1</div>
+        <div class="summary-item-label">Prompt 分层</div>
+        <div class="summary-item-desc">场景可扩展<br>独立迭代</div>
+      </div>
+      <div class="summary-item">
+        <div class="summary-item-num" style="color:#9ca3af">P2</div>
+        <div class="summary-item-label">跨会话记忆</div>
+        <div class="summary-item-desc">用户复访体验<br>画像复用</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /presentation -->
+
+<!-- Navigation -->
+<div class="nav-arrow left disabled" id="nav-left" onclick="prev()">&#8592;</div>
+<div class="nav-arrow right" id="nav-right" onclick="next()">&#8594;</div>
+<div class="progress"><div class="progress-bar" id="progress"></div></div>
+<div class="slide-counter" id="counter">1 / 10</div>
+<div class="hint" id="hint">← →  键盘翻页</div>
+
+<script>
+// ═══════ Presentation Engine ═══════
+const totalSlides = 10;
+let currentSlide = 1;
+let currentStep = 0;
+let maxStep = 0;
+let animating = false;
+
+function getSlide(n) { return document.getElementById('s' + n); }
+function getMaxSteps(n) { return parseInt(getSlide(n).dataset.steps) || 0; }
+
+function updateNav() {
+  document.getElementById('nav-left').classList.toggle('disabled', currentSlide === 1);
+  document.getElementById('nav-right').classList.toggle('disabled', currentSlide === totalSlides && currentStep >= maxStep);
+  document.getElementById('counter').textContent = currentSlide + ' / ' + totalSlides;
+  const pct = ((currentSlide - 1) / (totalSlides - 1)) * 100;
+  document.getElementById('progress').style.width = pct + '%';
+}
+
+function revealStep(slide, step) {
+  const els = getSlide(slide).querySelectorAll('.step[data-step="' + step + '"]');
+  els.forEach(el => el.classList.add('visible'));
+  // Trigger slide-specific animations
+  onStepReveal(slide, step);
+}
+
+function hideStepsAfter(slide, step) {
+  const all = getSlide(slide).querySelectorAll('.step');
+  all.forEach(el => {
+    const s = parseInt(el.dataset.step);
+    if (s > step) el.classList.remove('visible');
+  });
+}
+
+function showSlide(n, direction) {
+  if (animating) return;
+  animating = true;
+
+  const old = getSlide(currentSlide);
+  const neu = getSlide(n);
+
+  // Reset old slide
+  old.classList.remove('active');
+  old.classList.add(direction === 'next' ? 'exit-left' : '');
+  setTimeout(() => {
+    old.classList.remove('exit-left');
+    old.style.transform = direction === 'next' ? 'translateX(-80px)' : 'translateX(80px)';
+  }, 50);
+
+  // Prepare new slide
+  neu.style.transform = direction === 'next' ? 'translateX(80px)' : 'translateX(-80px)';
+  neu.style.opacity = '0';
+  neu.style.visibility = 'visible';
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      neu.classList.add('active');
+      neu.style.transform = '';
+      neu.style.opacity = '';
+
+      currentSlide = n;
+      maxStep = getMaxSteps(n);
+      currentStep = 0;
+
+      // Reveal step-0 elements
+      const step0 = neu.querySelectorAll('.step[data-step="0"]');
+      step0.forEach(el => el.classList.add('visible'));
+
+      // Reset all other steps
+      const others = neu.querySelectorAll('.step:not([data-step="0"])');
+      others.forEach(el => el.classList.remove('visible'));
+
+      // Reset slide-specific animations
+      resetSlideAnimations(n);
+
+      updateNav();
+      setTimeout(() => { animating = false; }, 600);
+    });
+  });
+}
+
+function next() {
+  if (animating) return;
+  if (currentStep < maxStep) {
+    currentStep++;
+    revealStep(currentSlide, currentStep);
+    updateNav();
+  } else if (currentSlide < totalSlides) {
+    showSlide(currentSlide + 1, 'next');
+  }
+}
+
+function prev() {
+  if (animating) return;
+  if (currentStep > 0) {
+    hideStepsAfter(currentSlide, currentStep - 1);
+    currentStep--;
+    updateNav();
+  } else if (currentSlide > 1) {
+    showSlide(currentSlide - 1, 'prev');
+    // Show all steps of previous slide
+    setTimeout(() => {
+      maxStep = getMaxSteps(currentSlide);
+      currentStep = maxStep;
+      for (let i = 1; i <= maxStep; i++) {
+        revealStep(currentSlide, i);
+      }
+      updateNav();
+    }, 600);
+  }
+}
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+});
+
+// Touch/swipe
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 50) { dx < 0 ? next() : prev(); }
+});
+
+// ═══════ Slide-specific Animations ═══════
+
+function onStepReveal(slide, step) {
+  // Slide 6: Tool calls animation
+  if (slide === 6 && step === 2) {
+    const tools = ['tool1', 'tool2', 'tool3'];
+    tools.forEach((id, i) => {
+      const el = document.getElementById(id);
+      setTimeout(() => {
+        el.classList.add('running');
+        setTimeout(() => el.classList.add('done'), 800);
+      }, i * 400);
+    });
+  }
+
+  // Slide 7: Guardrail bars
+  if (slide === 7 && step === 1) {
+    setTimeout(() => {
+      document.getElementById('g1').style.width = '100%';
+      document.getElementById('g2').style.width = '100%';
+      document.getElementById('g3').style.width = '100%';
+
+      setTimeout(() => {
+        document.getElementById('g1s').classList.add('show');
+        setTimeout(() => document.getElementById('g2s').classList.add('show'), 200);
+        setTimeout(() => document.getElementById('g3s').classList.add('show'), 400);
+      }, 1200);
+    }, 300);
+  }
+
+  // Slide 9: Model swap animation
+  if (slide === 9 && step === 2) {
+    const models = ['Claude 4', 'DeepSeek V3', 'GPT-4o'];
+    const nameEl = document.getElementById('swap-model');
+    const frame = document.getElementById('swap-frame');
+    let idx = 0;
+
+    frame.classList.add('glow');
+
+    function swapNext() {
+      idx = (idx + 1) % models.length;
+      nameEl.classList.add('fade-out');
+      setTimeout(() => {
+        nameEl.textContent = models[idx];
+        nameEl.classList.remove('fade-out');
+        nameEl.classList.add('fade-in');
+        setTimeout(() => nameEl.classList.remove('fade-in'), 500);
+      }, 500);
+    }
+
+    // Swap 3 times
+    setTimeout(swapNext, 400);
+    setTimeout(swapNext, 1600);
+    setTimeout(swapNext, 2800);
+    setTimeout(() => frame.classList.remove('glow'), 3500);
+  }
+}
+
+function resetSlideAnimations(slide) {
+  // Reset tool chips
+  if (slide === 6) {
+    ['tool1','tool2','tool3'].forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.remove('running','done');
+    });
+  }
+
+  // Reset guardrail bars
+  if (slide === 7) {
+    ['g1','g2','g3'].forEach(id => {
+      document.getElementById(id).style.width = '0';
+    });
+    ['g1s','g2s','g3s'].forEach(id => {
+      document.getElementById(id).classList.remove('show');
+    });
+  }
+
+  // Reset model swap
+  if (slide === 9) {
+    const nameEl = document.getElementById('swap-model');
+    nameEl.textContent = 'GPT-4o';
+    nameEl.classList.remove('fade-out','fade-in');
+    document.getElementById('swap-frame').classList.remove('glow');
+  }
+}
+
+// ═══════ Init ═══════
+window.addEventListener('load', () => {
+  getSlide(1).classList.add('active');
+  getSlide(1).style.visibility = 'visible';
+  maxStep = getMaxSteps(1);
+
+  // Reveal step-0 elements on first slide
+  const step0 = getSlide(1).querySelectorAll('.step[data-step="0"]');
+  step0.forEach(el => el.classList.add('visible'));
+
+  updateNav();
+
+  // Hide hint after first interaction
+  document.addEventListener('keydown', function h() {
+    document.getElementById('hint').style.opacity = '0';
+    document.removeEventListener('keydown', h);
+  }, { once: true });
+});
+</script>
+
+</body>
+</html>
